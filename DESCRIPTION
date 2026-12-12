@@ -1,6 +1,7 @@
 Package: rvflnet
 Title: Random Vector Functional Link Networks with glmnet Backend
-Version: 0.1.0
+Version: 0.3.0
+Date: 2026-10-03
 Authors@R: person("T.", "Moudiki", , "thierry.moudiki@gmail.com", role = c("aut", "cre"))
 Description: Implements Random Vector Functional Link (RVFL) networks
     using glmnet for elastic-net regularized output layer training.

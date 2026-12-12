@@ -16,6 +16,10 @@ S3method(residuals, cv.rvflnet)
 S3method(summary, cv.rvflnet)
 S3method(plot, cv.rvflnet)
 
+# S3 methods for the summary objects returned by summary.rvflnet / summary.cv.rvflnet
+S3method(print, summary.rvflnet)
+S3method(print, summary.cv.rvflnet)
+
 # Export main user-facing functions
 export(rvflnet)
 export(cv.rvflnet)
@@ -28,11 +32,15 @@ export(get_activation)
 export(get_weight_type)
 export(best_lambda)
 
+# Export effects/marginal-effects helper
+export(rvfl_effects)
+
 # Import packages
 import(glmnet)
 importFrom(randtoolbox, sobol)
 importFrom("stats", "coef", "fitted", "predict", "qnorm", "rnorm",
-             "runif", "sd")
+             "runif", "sd", "quantile", "median", "pnorm", "complete.cases")
+importFrom("utils", "modifyList")
 
 # S3 method registration for generic functions
 export(print.rvflnet)
@@ -50,3 +58,6 @@ export(fitted.cv.rvflnet)
 export(residuals.cv.rvflnet)
 export(summary.cv.rvflnet)
 export(plot.cv.rvflnet)
+
+export(print.summary.rvflnet)
+export(print.summary.cv.rvflnet)
