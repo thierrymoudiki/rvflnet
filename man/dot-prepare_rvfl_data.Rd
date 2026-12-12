@@ -11,7 +11,8 @@
   scale_vec = NULL,
   scale_input = TRUE,
   activation,
-  include_original = TRUE
+  include_original = TRUE,
+  b = NULL
 )
 }
 \arguments{
@@ -28,6 +29,8 @@
 \item{activation}{activation function}
 
 \item{include_original}{logical, whether to include original features}
+
+\item{b}{optional hidden-layer bias vector (NULL = no bias)}
 }
 \value{
 list with Z (design matrix) and preprocessing parameters

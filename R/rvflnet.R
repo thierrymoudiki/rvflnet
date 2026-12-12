@@ -11,9 +11,10 @@
 #' @param center centering vector
 #' @param scale_vec scaling vector
 #' @param activation activation function name or custom function
+#' @param b optional hidden-layer bias vector of length ncol(W) (NULL = no bias)
 #'
 #' @return augmented design matrix cbind(x, hidden features)
-.rvfl_features <- function(x, W, center, scale_vec, activation) {
+.rvfl_features <- function(x, W, center, scale_vec, activation, b = NULL) {
 
   x <- as.matrix(x)
   x_scaled <- scale(x, center = center, scale = scale_vec)
@@ -31,7 +32,11 @@
     )
   }
 
-  H <- g(x_scaled %*% W)
+  XW <- x_scaled %*% W
+  if (!is.null(b)) {
+    XW <- XW + matrix(b, nrow(XW), ncol(XW), byrow = TRUE)
+  }
+  H <- g(XW)
   #misc::debug_print(dim(x))
   #misc::debug_print(dim(x_scaled))
   #misc::debug_print(dim(W))
@@ -91,6 +96,20 @@
   )
 
   return(W)
+}
+
+#' Generate random hidden-layer biases for RVFL
+#'
+#' Called right after .generate_random_weights() so it continues the same
+#' seeded stream: W is unchanged whether or not biases are drawn.
+#'
+#' @param n_hidden number of hidden units
+#' @param W_type weight distribution; gaussian -> N(0, 1), otherwise U(-1, 1)
+#'
+#' @return numeric vector of length n_hidden
+#' @noRd
+.generate_random_bias <- function(n_hidden, W_type) {
+  if (W_type == "gaussian") rnorm(n_hidden) else runif(n_hidden, -1, 1)
 }
 
 #' Resolve the activation argument
@@ -194,11 +213,12 @@
 #' @param scale_input logical, whether to scale inputs
 #' @param activation activation function
 #' @param include_original logical, whether to include original features
+#' @param b optional hidden-layer bias vector (NULL = no bias)
 #'
 #' @return list with Z (design matrix) and preprocessing parameters
 .prepare_rvfl_data <- function(x, W, center = NULL, scale_vec = NULL,
                                scale_input = TRUE, activation,
-                               include_original = TRUE) {
+                               include_original = TRUE, b = NULL) {
 
   x <- as.matrix(x)
   p <- ncol(x)
@@ -210,7 +230,7 @@
     scale_vec <- scaling$scale_vec
   }
 
-  Z <- .rvfl_features(x, W, center, scale_vec, activation)
+  Z <- .rvfl_features(x, W, center, scale_vec, activation, b = b)
 
   # Optionally remove original features
   if (!include_original) {
@@ -247,6 +267,10 @@
 #' @param family response type ("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian").
 #'        For family = "cox", y must be a Surv object from the survival package.
 #' @param ... additional arguments passed to glmnet::glmnet
+#' @param bias logical, whether to add a random bias to each hidden unit, i.e.
+#'        g(scale(x) W + b) instead of g(scale(x) W) (default FALSE, the
+#'        original behaviour). Without a bias every hidden unit is anchored at
+#'        the data centre. Must be passed by name.
 #'
 #' @return object of class "rvflnet"
 #'
@@ -270,7 +294,8 @@ rvflnet <- function(x, y,
                     include_original = TRUE,
                     store_y = FALSE,
                     family = c("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian"),
-                    ...) {
+                    ...,
+                    bias = FALSE) {
 
   activation <- .resolve_activation(activation)
   W_type <- match.arg(W_type)
@@ -297,6 +322,7 @@ rvflnet <- function(x, y,
 
   # Generate random weights
   W <- .generate_random_weights(p, n_hidden, W_type, seed)
+  b <- if (isTRUE(bias)) .generate_random_bias(ncol(W), W_type) else NULL
 
   # Prepare RVFL features
   prep <- .prepare_rvfl_data(x, W,
@@ -304,7 +330,8 @@ rvflnet <- function(x, y,
                              scale_vec = NULL,
                              scale_input = scale,
                              activation = activation,
-                             include_original = include_original)
+                             include_original = include_original,
+                             b = b)
 
   Z <- prep$Z
 
@@ -314,6 +341,7 @@ rvflnet <- function(x, y,
   structure(list(
     fit = fit,
     W = W,
+    b = b,
     center = prep$center,
     scale_vec = prep$scale_vec,
     scaled_input = prep$scaled_input,
@@ -351,6 +379,8 @@ rvflnet <- function(x, y,
 #'        (needed for fitted() and residuals())
 #' @param family response type
 #' @param ... additional arguments passed to glmnet::cv.glmnet
+#' @param bias logical, whether to add a random hidden-layer bias (see
+#'        \code{\link{rvflnet}}; default FALSE). Must be passed by name.
 #'
 #' @return object of class "cv.rvflnet"
 #'
@@ -374,7 +404,8 @@ cv.rvflnet <- function(x, y,
                        include_original = TRUE,
                        store_y = FALSE,
                        family = c("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian"),
-                       ...) {
+                       ...,
+                       bias = FALSE) {
 
   activation <- .resolve_activation(activation)
   W_type <- match.arg(W_type)
@@ -401,6 +432,7 @@ cv.rvflnet <- function(x, y,
 
   # Generate random weights
   W <- .generate_random_weights(p, n_hidden, W_type, seed)
+  b <- if (isTRUE(bias)) .generate_random_bias(ncol(W), W_type) else NULL
 
   # Prepare RVFL features
   #misc::debug_print(dim(x))
@@ -410,7 +442,8 @@ cv.rvflnet <- function(x, y,
                              scale_vec = NULL,
                              scale_input = scale,
                              activation = activation,
-                             include_original = include_original)
+                             include_original = include_original,
+                             b = b)
 
   Z <- prep$Z
 
@@ -420,6 +453,7 @@ cv.rvflnet <- function(x, y,
   structure(list(
     cvfit = cvfit,
     W = W,
+    b = b,
     center = prep$center,
     scale_vec = prep$scale_vec,
     scaled_input = prep$scaled_input,
@@ -488,7 +522,8 @@ predict.rvflnet <- function(object, newx = NULL, s = NULL, type = "response", ..
                              scale_vec = object$scale_vec,
                              scale_input = object$scaled_input,
                              activation = object$activation,
-                             include_original = object$include_original)
+                             include_original = object$include_original,
+                             b = object[["b"]])
 
   Z <- prep$Z
 
@@ -540,7 +575,8 @@ predict.cv.rvflnet <- function(object, newx = NULL, s = "lambda.min", type = "re
                              scale_vec = object$scale_vec,
                              scale_input = object$scaled_input,
                              activation = object$activation,
-                             include_original = object$include_original)
+                             include_original = object$include_original,
+                             b = object[["b"]])
 
   Z <- prep$Z
 
@@ -820,6 +856,7 @@ print.rvflnet <- function(x, ...) {
   cat(sprintf("Seed: %s\n", .fmt_num(x$seed)))
   cat(sprintf("Input scaling: %s\n", ifelse(x$scaled_input, "Yes", "No")))
   cat(sprintf("Include original features: %s\n", x$include_original))
+  if (!is.null(x[["b"]])) cat("Hidden bias: Yes\n")
   cat(sprintf("Family: %s\n", x$family))
 
   # Show number of non-zero coefficients at default lambda
@@ -850,6 +887,7 @@ print.cv.rvflnet <- function(x, ...) {
   cat(sprintf("Seed: %s\n", .fmt_num(x$seed)))
   cat(sprintf("Input scaling: %s\n", ifelse(x$scaled_input, "Yes", "No")))
   cat(sprintf("Include original features: %s\n", x$include_original))
+  if (!is.null(x[["b"]])) cat("Hidden bias: Yes\n")
   cat(sprintf("Family: %s\n", x$family))
 
   if (x$family == "cox") {

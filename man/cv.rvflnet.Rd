@@ -15,7 +15,8 @@ cv.rvflnet(
   include_original = TRUE,
   store_y = FALSE,
   family = c("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian"),
-  ...
+  ...,
+  bias = FALSE
 )
 }
 \arguments{
@@ -35,11 +36,15 @@ cv.rvflnet(
 
 \item{include_original}{logical, whether to include original features}
 
-\item{store_y}{logical, whether to store y in model}
+\item{store_y}{logical, whether to store the training x and y in the model
+(needed for fitted() and residuals())}
 
 \item{family}{response type}
 
 \item{...}{additional arguments passed to glmnet::cv.glmnet}
+
+\item{bias}{logical, whether to add a random hidden-layer bias (see
+\code{\link{rvflnet}}; default FALSE). Must be passed by name.}
 }
 \value{
 object of class "cv.rvflnet"

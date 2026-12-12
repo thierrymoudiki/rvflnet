@@ -4,7 +4,7 @@
 \alias{.rvfl_features}
 \title{Generate RVFL random features}
 \usage{
-.rvfl_features(x, W, center, scale_vec, activation)
+.rvfl_features(x, W, center, scale_vec, activation, b = NULL)
 }
 \arguments{
 \item{x}{numeric matrix of predictors}
@@ -16,6 +16,8 @@
 \item{scale_vec}{scaling vector}
 
 \item{activation}{activation function name or custom function}
+
+\item{b}{optional hidden-layer bias vector of length ncol(W) (NULL = no bias)}
 }
 \value{
 augmented design matrix cbind(x, hidden features)

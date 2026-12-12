@@ -15,7 +15,8 @@ rvflnet(
   include_original = TRUE,
   store_y = FALSE,
   family = c("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian"),
-  ...
+  ...,
+  bias = FALSE
 )
 }
 \arguments{
@@ -35,12 +36,18 @@ rvflnet(
 
 \item{include_original}{logical, whether to include original features (default TRUE)}
 
-\item{store_y}{logical, whether to store y in model (for residuals, default FALSE)}
+\item{store_y}{logical, whether to store the training x and y in the model so that
+fitted() and residuals() work (default FALSE)}
 
 \item{family}{response type ("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian").
 For family = "cox", y must be a Surv object from the survival package.}
 
 \item{...}{additional arguments passed to glmnet::glmnet}
+
+\item{bias}{logical, whether to add a random bias to each hidden unit, i.e.
+g(scale(x) W + b) instead of g(scale(x) W) (default FALSE, the
+original behaviour). Without a bias every hidden unit is anchored at
+the data centre. Must be passed by name.}
 }
 \value{
 object of class "rvflnet"
