@@ -62,12 +62,14 @@ lp_min <- as.numeric(predict(cv_fit, X_test, s = "lambda.min"))
 lp_1se <- as.numeric(predict(cv_fit, X_test, s = "lambda.1se"))
 
 # -------------------------
-# Robust C-index (auto-fix sign)
+# C-index
 # -------------------------
+# A higher Cox risk score means a shorter survival time, so the
+# concordance is computed with reverse = TRUE. Taking max(C, 1 - C)
+# instead would never report less than 0.5 and would overstate test
+# performance.
 c_index_safe <- function(y, lp) {
-  c1 <- concordance(y ~ lp)$concordance
-  c2 <- concordance(y ~ I(-lp))$concordance
-  max(c1, c2)
+  concordance(y ~ lp, reverse = TRUE)$concordance
 }
 
 c_min <- c_index_safe(y_test, lp_min)
@@ -192,13 +194,10 @@ lp_min <- as.numeric(predict(cv_fit, X_test, s = "lambda.min"))
 lp_1se <- as.numeric(predict(cv_fit, X_test, s = "lambda.1se"))
 
 # -------------------------
-# Robust C-index (fix sign ambiguity)
+# C-index (higher risk score = shorter survival, hence reverse = TRUE)
 # -------------------------
 c_index_safe <- function(y, lp) {
-  max(
-    concordance(y ~ lp)$concordance,
-    concordance(y ~ I(-lp))$concordance
-  )
+  concordance(y ~ lp, reverse = TRUE)$concordance
 }
 
 c_min <- c_index_safe(y_test, lp_min)
@@ -247,7 +246,7 @@ cvfit$cvfit$lambda.1se
 # -------------------------
 # CV performance
 # -------------------------
-(cv_min <- cvfit$cvfit$cvm[cv_fit$cvfit$lambda == cv_fit$cvfit$lambda.min])
-(cv_1se <- cvfit$cvfit$cvm[cv_fit$cvfit$lambda == cv_fit$cvfit$lambda.1se])
+(cv_min <- cvfit$cvfit$cvm[cvfit$cvfit$lambda == cvfit$cvfit$lambda.min])
+(cv_1se <- cvfit$cvfit$cvm[cvfit$cvfit$lambda == cvfit$cvfit$lambda.1se])
 ```
 
