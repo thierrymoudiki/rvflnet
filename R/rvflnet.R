@@ -855,8 +855,8 @@ print.cv.rvflnet <- function(x, ...) {
   if (x$family == "cox") {
     cat("\nCox Regression Notes:\n")
     cat("--------------------\n")
-    cat("Predictions return linear predictor (lp)\n")
-    cat("Use type = 'response' to get hazard ratios (exp(lp))\n")
+    cat("predict() default (type = 'response') returns relative risk exp(lp)\n")
+    cat("Use type = 'link' to get the linear predictor (lp)\n")
     cat("Evaluate using concordance index (C-index), not RMSE\n")
   }
 
