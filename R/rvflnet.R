@@ -124,6 +124,32 @@
   paste(format(v), collapse = ", ")
 }
 
+#' Snapshot / restore the caller's RNG state
+#'
+#' rvflnet seeds the RNG to draw reproducible random weights (and, for
+#' cv.rvflnet, CV folds). These helpers restore the caller's stream on exit
+#' so fitting a model has no side effect on later random draws.
+#' @noRd
+.get_seed <- function() {
+  if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+    get(".Random.seed", envir = globalenv(), inherits = FALSE)
+  } else {
+    NULL
+  }
+}
+
+#' @noRd
+.restore_seed <- function(old_seed) {
+  if (is.null(old_seed)) {
+    if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+      rm(".Random.seed", envir = globalenv())
+    }
+  } else {
+    assign(".Random.seed", old_seed, envir = globalenv())
+  }
+  invisible(NULL)
+}
+
 #' Compute scaling parameters from data
 #'
 #' @param x input matrix
@@ -249,6 +275,11 @@ rvflnet <- function(x, y,
   W_type <- match.arg(W_type)
   family <- match.arg(family)
 
+  # Seeding below must not leak into the caller's RNG stream. Restore on exit
+  # (after any CV fold assignment) so fitted results are unchanged.
+  old_seed <- .get_seed()
+  on.exit(.restore_seed(old_seed), add = TRUE)
+
   x <- as.matrix(x)
   #y <- as.numeric(y)
   p <- ncol(x)
@@ -345,6 +376,11 @@ cv.rvflnet <- function(x, y,
   activation <- .resolve_activation(activation)
   W_type <- match.arg(W_type)
   family <- match.arg(family)
+
+  # Seeding below must not leak into the caller's RNG stream. Restore on exit
+  # (after any CV fold assignment) so fitted results are unchanged.
+  old_seed <- .get_seed()
+  on.exit(.restore_seed(old_seed), add = TRUE)
 
   x <- as.matrix(x)
   #y <- as.numeric(y)
