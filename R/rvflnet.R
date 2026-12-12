@@ -93,6 +93,37 @@
   return(W)
 }
 
+#' Resolve the activation argument
+#'
+#' Returns a custom function unchanged; otherwise matches a built-in name.
+#'
+#' @param activation character name or function
+#'
+#' @return function or character scalar
+#' @noRd
+.resolve_activation <- function(activation) {
+  if (is.function(activation)) {
+    return(activation)
+  }
+  match.arg(activation, c("sigmoid", "tanh", "relu", "identity"))
+}
+
+#' Human-readable activation label for printing
+#' @noRd
+.activation_label <- function(activation) {
+  if (is.function(activation)) "custom function" else activation
+}
+
+#' Format a number for printing (integers as integers, never errors)
+#' @noRd
+.fmt_num <- function(v) {
+  if (is.null(v) || length(v) == 0) return("NULL")
+  if (is.numeric(v) && length(v) == 1 && is.finite(v) && v == round(v) && abs(v) < .Machine$integer.max) {
+    return(sprintf("%d", as.integer(v)))
+  }
+  paste(format(v), collapse = ", ")
+}
+
 #' Compute scaling parameters from data
 #'
 #' @param x input matrix
@@ -214,7 +245,7 @@ rvflnet <- function(x, y,
                     family = c("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian"),
                     ...) {
 
-  activation <- match.arg(activation)
+  activation <- .resolve_activation(activation)
   W_type <- match.arg(W_type)
   family <- match.arg(family)
 
@@ -311,7 +342,7 @@ cv.rvflnet <- function(x, y,
                        family = c("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian"),
                        ...) {
 
-  activation <- match.arg(activation)
+  activation <- .resolve_activation(activation)
   W_type <- match.arg(W_type)
   family <- match.arg(family)
 
@@ -645,11 +676,11 @@ print.rvflnet <- function(x, ...) {
   cat("========================================\n")
   cat(sprintf("Call: %s\n", paste(deparse(x$call), collapse = "")))
   cat(sprintf("Input features: %d\n", x$p))
-  cat(sprintf("Hidden units: %d\n", x$n_hidden))
-  cat(sprintf("Total features: %d\n", ifelse(x$include_original, x$p + x$n_hidden, x$n_hidden)))
-  cat(sprintf("Activation: %s\n", x$activation))
+  cat(sprintf("Hidden units: %s\n", .fmt_num(x$n_hidden)))
+  cat(sprintf("Total features: %s\n", .fmt_num(ifelse(x$include_original, x$p + x$n_hidden, x$n_hidden))))
+  cat(sprintf("Activation: %s\n", .activation_label(x$activation)))
   cat(sprintf("Weight distribution: %s\n", x$W_type))
-  cat(sprintf("Seed: %d\n", x$seed))
+  cat(sprintf("Seed: %s\n", .fmt_num(x$seed)))
   cat(sprintf("Input scaling: %s\n", ifelse(x$scaled_input, "Yes", "No")))
   cat(sprintf("Include original features: %s\n", x$include_original))
   cat(sprintf("Family: %s\n", x$family))
@@ -675,11 +706,11 @@ print.cv.rvflnet <- function(x, ...) {
   cat("========================================\n")
   cat(sprintf("Call: %s\n", paste(deparse(x$call), collapse = "")))
   cat(sprintf("Input features: %d\n", x$p))
-  cat(sprintf("Hidden units: %d\n", x$n_hidden))
-  cat(sprintf("Total features: %d\n", ifelse(x$include_original, x$p + x$n_hidden, x$n_hidden)))
-  cat(sprintf("Activation: %s\n", x$activation))
+  cat(sprintf("Hidden units: %s\n", .fmt_num(x$n_hidden)))
+  cat(sprintf("Total features: %s\n", .fmt_num(ifelse(x$include_original, x$p + x$n_hidden, x$n_hidden))))
+  cat(sprintf("Activation: %s\n", .activation_label(x$activation)))
   cat(sprintf("Weight distribution: %s\n", x$W_type))
-  cat(sprintf("Seed: %d\n", x$seed))
+  cat(sprintf("Seed: %s\n", .fmt_num(x$seed)))
   cat(sprintf("Input scaling: %s\n", ifelse(x$scaled_input, "Yes", "No")))
   cat(sprintf("Include original features: %s\n", x$include_original))
   cat(sprintf("Family: %s\n", x$family))
