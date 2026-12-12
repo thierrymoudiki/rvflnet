@@ -747,6 +747,61 @@ residuals.cv.rvflnet <- function(object, s = "lambda.min", type = "response", ..
 # PRINT METHODS
 # =========================
 
+#' Split a glmnet coefficient object into intercept(s) and non-zero flags
+#'
+#' Handles a single sparse matrix (gaussian, binomial, poisson), a matrix with
+#' no intercept row (cox) and a list of matrices (multinomial, mgaussian).
+#' Uses the first column, i.e. the first requested lambda. Row names are not
+#' reliable (glmnet leaves the mgaussian intercept unnamed on the full path),
+#' so the caller says whether an intercept row is present (all but cox).
+#'
+#' @return list(intercept = numeric vector or NULL, nonzero = logical vector
+#'         over features; for multi-response fits, TRUE if non-zero for any
+#'         response)
+#' @noRd
+.coef_parts <- function(coef_obj, has_intercept = TRUE) {
+  one <- function(m) {
+    v <- as.matrix(m)[, 1]
+    if (has_intercept) {
+      list(intercept = unname(v[1]), beta = v[-1])
+    } else {
+      list(intercept = NULL, beta = v)
+    }
+  }
+  if (is.list(coef_obj)) {
+    parts <- lapply(coef_obj, one)
+    icpt <- unlist(lapply(parts, `[[`, "intercept"))
+    list(intercept = icpt,
+         nonzero = Reduce(`|`, lapply(parts, function(z) z$beta != 0)))
+  } else {
+    z <- one(coef_obj)
+    list(intercept = z$intercept, nonzero = z$beta != 0)
+  }
+}
+
+#' Print the coefficient block shared by both summary methods
+#' @noRd
+.print_coef_summary <- function(coef_obj, p, include_original, family) {
+  parts <- .coef_parts(coef_obj, has_intercept = family != "cox")
+  if (is.null(parts$intercept)) {
+    cat("Intercept: none (Cox model)\n")
+  } else if (length(parts$intercept) == 1) {
+    cat(sprintf("Intercept: %.4f\n", parts$intercept))
+  } else {
+    cat(sprintf("Intercept: %s\n",
+                paste(sprintf("%s=%.4f", names(parts$intercept), parts$intercept), collapse = ", ")))
+  }
+  nz <- parts$nonzero
+  if (include_original) {
+    orig_nz <- nz[seq_len(p)]
+    hidden_nz <- nz[-seq_len(p)]
+    cat(sprintf("Original features non-zero: %d / %d\n", sum(orig_nz), length(orig_nz)))
+    cat(sprintf("Hidden features non-zero: %d / %d\n", sum(hidden_nz), length(hidden_nz)))
+  } else {
+    cat(sprintf("Hidden features non-zero: %d / %d\n", sum(nz), length(nz)))
+  }
+}
+
 #' Print RVFLNet model
 #'
 #' @param x rvflnet object
@@ -770,7 +825,7 @@ print.rvflnet <- function(x, ...) {
   # Show number of non-zero coefficients at default lambda
   if (!is.null(x$fit$lambda)) {
     coef_mat <- coef(x, s = min(x$fit$lambda))
-    n_nonzero <- sum(coef_mat[-1, 1] != 0)
+    n_nonzero <- sum(.coef_parts(coef_mat, x$family != "cox")$nonzero)
     cat(sprintf("Non-zero coefficients (min lambda): %d\n", n_nonzero))
   }
   cat("========================================\n")
@@ -813,8 +868,8 @@ print.cv.rvflnet <- function(x, ...) {
   # Get optimal model size
   coef_min <- coef(x, s = "lambda.min")
   coef_1se <- coef(x, s = "lambda.1se")
-  cat(sprintf("Non-zero coefficients at lambda.min: %d\n", sum(coef_min[-1, 1] != 0)))
-  cat(sprintf("Non-zero coefficients at lambda.1se: %d\n", sum(coef_1se[-1, 1] != 0)))
+  cat(sprintf("Non-zero coefficients at lambda.min: %d\n", sum(.coef_parts(coef_min, x$family != "cox")$nonzero)))
+  cat(sprintf("Non-zero coefficients at lambda.1se: %d\n", sum(.coef_parts(coef_1se, x$family != "cox")$nonzero)))
   cat("========================================\n")
   invisible(x)
 }
@@ -842,18 +897,7 @@ summary.rvflnet <- function(object, s = NULL, ...) {
   coef_obj <- coef(object, s = s)
   cat("\nCoefficient summary:\n")
   cat("-------------------\n")
-  cat(sprintf("Intercept: %.4f\n", coef_obj[1, 1]))
-
-  # Separate original and hidden features
-  if (object$include_original) {
-    orig_coef <- coef_obj[2:(object$p+1), 1]
-    hidden_coef <- coef_obj[(object$p+2):length(coef_obj), 1]
-    cat(sprintf("Original features non-zero: %d / %d\n", sum(orig_coef != 0), length(orig_coef)))
-    cat(sprintf("Hidden features non-zero: %d / %d\n", sum(hidden_coef != 0), length(hidden_coef)))
-  } else {
-    hidden_coef <- coef_obj[-1, 1]
-    cat(sprintf("Hidden features non-zero: %d / %d\n", sum(hidden_coef != 0), length(hidden_coef)))
-  }
+  .print_coef_summary(coef_obj, object$p, object$include_original, object$family)
 
   invisible(object)
 }
@@ -889,18 +933,7 @@ summary.cv.rvflnet <- function(object, s = "lambda.min", ...) {
   coef_obj <- coef(object, s = s)
   cat(sprintf("\nCoefficient summary at %s:\n", s))
   cat("-------------------------------\n")
-  cat(sprintf("Intercept: %.4f\n", coef_obj[1, 1]))
-
-  # Separate original and hidden features
-  if (object$include_original) {
-    orig_coef <- coef_obj[2:(object$p+1), 1]
-    hidden_coef <- coef_obj[(object$p+2):length(coef_obj), 1]
-    cat(sprintf("Original features non-zero: %d / %d\n", sum(orig_coef != 0), length(orig_coef)))
-    cat(sprintf("Hidden features non-zero: %d / %d\n", sum(hidden_coef != 0), length(hidden_coef)))
-  } else {
-    hidden_coef <- coef_obj[-1, 1]
-    cat(sprintf("Hidden features non-zero: %d / %d\n", sum(hidden_coef != 0), length(hidden_coef)))
-  }
+  .print_coef_summary(coef_obj, object$p, object$include_original, object$family)
 
   invisible(object)
 }
