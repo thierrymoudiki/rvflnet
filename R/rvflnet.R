@@ -242,7 +242,8 @@
 #' @param seed random seed for reproducibility
 #' @param scale logical, whether to standardize inputs
 #' @param include_original logical, whether to include original features (default TRUE)
-#' @param store_y logical, whether to store y in model (for residuals, default FALSE)
+#' @param store_y logical, whether to store the training x and y in the model so that
+#'        fitted() and residuals() work (default FALSE)
 #' @param family response type ("gaussian", "binomial", "poisson", "multinomial", "cox", "mgaussian").
 #'        For family = "cox", y must be a Surv object from the survival package.
 #' @param ... additional arguments passed to glmnet::glmnet
@@ -324,6 +325,7 @@ rvflnet <- function(x, y,
     p = p,
     family = family,
     y = if (store_y) y else NULL,
+    x = if (store_y) x else NULL,
     call = match.call()
   ), class = "rvflnet")
 }
@@ -345,7 +347,8 @@ rvflnet <- function(x, y,
 #' @param seed random seed
 #' @param scale logical scaling
 #' @param include_original logical, whether to include original features
-#' @param store_y logical, whether to store y in model
+#' @param store_y logical, whether to store the training x and y in the model
+#'        (needed for fitted() and residuals())
 #' @param family response type
 #' @param ... additional arguments passed to glmnet::cv.glmnet
 #'
@@ -428,6 +431,7 @@ cv.rvflnet <- function(x, y,
     p = p,
     family = family,
     y = if (store_y) y else NULL,
+    x = if (store_y) x else NULL,
     call = match.call()
   ), class = "cv.rvflnet")
 }
@@ -455,10 +459,13 @@ cv.rvflnet <- function(x, y,
 predict.rvflnet <- function(object, newx = NULL, s = NULL, type = "response", ...) {
 
   # Handle NULL newx (return fitted values if available)
+  if (is.null(newx) && !is.null(object[["x"]])) {
+    # Fitted values: use the stored training inputs
+    newx <- object[["x"]]
+  }
   if (is.null(newx)) {
     if (!is.null(object$y)) {
-      # Compute fitted values from model using training data
-      # This requires the training data - ideally stored
+      # Objects created by rvflnet < 0.1.1 stored y but not x
       warning("newx = NULL requires training data to be stored. Returning NULL.")
       return(NULL)
     } else {
@@ -506,8 +513,13 @@ predict.rvflnet <- function(object, newx = NULL, s = NULL, type = "response", ..
 predict.cv.rvflnet <- function(object, newx = NULL, s = "lambda.min", type = "response", ...) {
 
   # Handle NULL newx (return fitted values if available)
+  if (is.null(newx) && !is.null(object[["x"]])) {
+    # Fitted values: use the stored training inputs
+    newx <- object[["x"]]
+  }
   if (is.null(newx)) {
     if (!is.null(object$y)) {
+      # Objects created by rvflnet < 0.1.1 stored y but not x
       warning("newx = NULL but fitted values not directly available. Use predict on training data.")
       return(NULL)
     } else {
@@ -637,6 +649,9 @@ fitted.cv.rvflnet <- function(object, s = "lambda.min", ...) {
 #' residuals(model, s = "lambda.min")
 #' }
 residuals.rvflnet <- function(object, s = NULL, type = "response", ...) {
+  if (object$family == "cox") {
+    stop("Residuals not defined for Cox regression. Use martingale or deviance residuals from the underlying coxph model if needed.")
+  }
   if (is.null(object$y)) {
     stop("Residuals require stored y values. Refit with store_y = TRUE")
   }
@@ -646,21 +661,7 @@ residuals.rvflnet <- function(object, s = NULL, type = "response", ...) {
     stop("Could not compute fitted values")
   }
 
-  residuals <- object$y - fitted_vals
-
-  # For GLM families, transform residuals based on type
-  if (object$family != "gaussian") {
-    switch(type,
-           response = residuals,
-           deviance = {
-             warning("Deviance residuals not yet implemented for non-Gaussian families")
-             residuals
-           },
-           residuals
-    )
-  } else {
-    residuals
-  }
+  .response_residuals(object$y, fitted_vals, object$family, type)
 }
 
 #' Residuals method for cross-validated RVFLNet
@@ -687,13 +688,58 @@ residuals.cv.rvflnet <- function(object, s = "lambda.min", type = "response", ..
     stop("Could not compute fitted values")
   }
 
-  residuals <- object$y - fitted_vals
+  .response_residuals(object$y, fitted_vals, object$family, type)
+}
 
-  if (object$family != "gaussian") {
-    warning("Deviance residuals not yet fully implemented for non-Gaussian families")
+#' Response residuals y - fitted for every glmnet family
+#'
+#' @param y stored response
+#' @param fitted_vals output of predict(type = "response"); a vector/matrix
+#'        (one column per lambda) or, for multinomial/mgaussian, an
+#'        n x K x n_lambda array
+#' @param family model family
+#' @param type residual type; only "response" is implemented
+#' @noRd
+.response_residuals <- function(y, fitted_vals, family, type = "response") {
+  # For gaussian families response and deviance residuals coincide
+  if (!identical(type, "response") && family != "gaussian") {
+    warning("Only response residuals are implemented; returning response residuals")
   }
 
-  residuals
+  # Observed response on the same scale as predict(type = "response")
+  obs <- switch(family,
+    binomial = {
+      if (is.factor(y)) {
+        as.numeric(y == levels(y)[2])          # glmnet models the 2nd level
+      } else if (is.matrix(y) && ncol(y) == 2) {
+        y[, 2] / rowSums(y)                    # (failures, successes) counts
+      } else {
+        as.numeric(y)
+      }
+    },
+    multinomial = {
+      if (is.matrix(y)) {
+        y / rowSums(y)
+      } else {
+        y <- as.factor(y)
+        stats::model.matrix(~ y - 1)
+      }
+    },
+    mgaussian = as.matrix(y),
+    as.numeric(y)
+  )
+
+  if (family %in% c("multinomial", "mgaussian")) {
+    obs <- unname(as.matrix(obs))
+    res <- fitted_vals
+    for (k in seq_len(dim(fitted_vals)[3])) {
+      res[, , k] <- obs - fitted_vals[, , k]
+    }
+    if (dim(res)[3] == 1) res <- res[, , 1]
+    return(res)
+  }
+
+  obs - fitted_vals
 }
 
 
