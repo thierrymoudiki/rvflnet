@@ -3,6 +3,7 @@ Title: Random Vector Functional Link Networks with glmnet Backend
 Version: 0.3.0
 Date: 2026-10-03
 Authors@R: person("T.", "Moudiki", , "thierry.moudiki@gmail.com", role = c("aut", "cre"))
+URL: https://techtonique.r-universe.dev/rvflnet
 Description: Implements Random Vector Functional Link (RVFL) networks
     using glmnet for elastic-net regularized output layer training.
     Supports Gaussian, uniform, and Sobol random projections with
